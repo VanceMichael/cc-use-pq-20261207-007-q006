@@ -1,5 +1,6 @@
 import type { MerchantBill } from '../finance/merchant.js';
 import type { Recall } from '../fulfillment/recall.js';
+import type { PriceAdjustment, ReplacementOffer } from '../fulfillment/replacement.js';
 import type { Product, Lot } from '../sales/catalogue.js';
 import type { Order } from '../sales/orders.js';
 export type Role = 'manager' | 'vendor' | 'return-desk' | 'wash-desk';
@@ -136,6 +137,8 @@ export interface State {
   merchantBills: Record<string,MerchantBill>;
   marketRates: Record<string,number>;
   recalls: Record<string,Recall>;
+  replacements: Record<string,ReplacementOffer>;
+  adjustments: Record<string,PriceAdjustment>;
   clock: number;
 }
 export function empty(): State {
@@ -156,6 +159,8 @@ export function empty(): State {
     merchantBills: {},
     marketRates: {},
     recalls: {},
+    replacements: {},
+    adjustments: {},
     clock: 0
   };
 }

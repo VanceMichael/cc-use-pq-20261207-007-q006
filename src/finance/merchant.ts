@@ -2,6 +2,7 @@ import type { Actor,Command,State } from '../core/model.js';
 import { result } from '../core/model.js';
 import { manager,station } from '../core/access.js';
 import { check,found,id,number,only,unused } from '../core/validate.js';
+import { adjustmentTradingLines } from '../fulfillment/replacement.js';
 
 export interface TradingLine {
   reference: string;
@@ -35,6 +36,9 @@ function tradingLines(state:State,stationId:string):TradingLine[] {
         kind:'refund',amount:order.total});
     }
   }
+  // 替换差额与受影响部分退款使用独立凭证和发生时间，可落在原账单之后的期间；
+  // 原订单销售行及其已签发账单永不被替代品现价或新明细覆盖。
+  rows.push(...adjustmentTradingLines(state,stationId));
   return rows.sort((a,b)=>a.at-b.at||a.reference.localeCompare(b.reference));
 }
 

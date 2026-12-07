@@ -56,7 +56,8 @@ export class Store {
       this.db.prepare('INSERT INTO journal(sequence,command_id,fingerprint,body) VALUES(?,?,?,?)')
         .run(receipt.sequence,receipt.id,fingerprint,JSON.stringify(receipt));
       this.db.exec('COMMIT');
-      return receipt;
+      // 回执以 journal 中持久化的同一 JSON 为准，保证重放返回的第一次回执与首次返回逐字段一致。
+      return JSON.parse(JSON.stringify(receipt)) as Receipt;
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;

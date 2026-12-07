@@ -2,7 +2,7 @@ import { recallFor } from '../fulfillment/recall.js';
 import type { Command, State } from '../core/model.js';
 import { result } from '../core/model.js';
 import { selling, station } from '../core/access.js';
-import { check, found, id, number, only, string, unused, version } from '../core/validate.js';
+import { check, found, id, number, only, string, tagList, unused, version } from '../core/validate.js';
 
 export interface Product {
   id: string;
@@ -13,6 +13,8 @@ export interface Product {
   cupKind: string | null;
   active: boolean;
   revision: number;
+  /** 商品声明的配料/过敏原标签，用于核对顾客原已声明的配料限制 */
+  tags?: string[];
 }
 export interface Lot {
   id: string;
@@ -29,7 +31,8 @@ export interface Lot {
 
 export function addProduct(state: State, cmd: Command) {
   const data=cmd.data;
-  only(data,['productId','stationId','name','cents','cupKind']);
+  only(data,['productId','stationId','name','cents','cupKind',
+    'tags','ingredients','ingredientTags','ingredientList','allergenTags','allergens','allergies']);
   const at=station(state,cmd.actor,id(data.stationId,'经营站'),'vendor');
   check(found(state.markets,at.marketId,'市集').status!=='closed','market_closed','市集已结束');
   const productId=id(data.productId,'商品');
@@ -37,9 +40,12 @@ export function addProduct(state: State, cmd: Command) {
   const cupKind=data.cupKind===null?null:id(data.cupKind,'杯型');
   check(cupKind===null||Object.values(state.plans).some(x=>x.kind===cupKind&&x.marketId===at.marketId),
     'unknown_cup_kind','商品所需杯型未登记');
+  const tagRaw=data.tags??data.ingredients??data.ingredientTags??data.ingredientList??
+    data.allergenTags??data.allergens??data.allergies;
+  const tags=tagList(tagRaw,'配料标签');
   const value={
     id:productId,vendorId:at.id,marketId:at.marketId,name:string(data.name,'商品名'),
-    cents:number(data.cents,'单价分',1,1000000),cupKind,active:true,revision:1
+    cents:number(data.cents,'单价分',1,1000000),cupKind,active:true,revision:1,tags
   };
   state.products[productId]=value;
   return result(productId,value);

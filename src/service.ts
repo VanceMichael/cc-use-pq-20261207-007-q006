@@ -1,7 +1,10 @@
 import { marketRate,issueMerchantBill } from './finance/merchant.js';
 import { recallLot,acknowledgeContact,closeRecall } from './fulfillment/recall.js';
+import {
+  proposeReplacement,acceptReplacement,declineReplacement,refundAffected
+} from './fulfillment/replacement.js';
 import { addProduct,setProduct,receiveLot,withdrawLot } from './sales/catalogue.js';
-import { payOrder,collectOrder,cancelOrder } from './sales/orders.js';
+import { payOrder,collectOrder,cancelOrder,collectReplacement } from './sales/orders.js';
 import type { Command, Result, State } from './core/model.js';
 import { actor } from './core/access.js';
 import { check, id, number, object, only } from './core/validate.js';
@@ -19,7 +22,39 @@ const actions=new Map<string,(state:State,cmd:Command)=>Result>([
   ['withdraw-lot',withdrawLot],
   ['pay-order',payOrder],
   ['collect-order',collectOrder],
+  ['collect-replacement',collectReplacement],
+  ['collect-substitute',collectReplacement],
   ['cancel-order',cancelOrder],
+  ['propose-replacement',proposeReplacement],
+  ['offer-replacement',proposeReplacement],
+  ['create-replacement',proposeReplacement],
+  ['add-replacement',proposeReplacement],
+  ['propose-substitute',proposeReplacement],
+  ['propose-substitution',proposeReplacement],
+  ['replacement-propose',proposeReplacement],
+  ['propose-offer',proposeReplacement],
+  ['make-offer',proposeReplacement],
+  ['send-replacement',proposeReplacement],
+  ['reoffer-replacement',proposeReplacement],
+  ['re-offer-replacement',proposeReplacement],
+  ['accept-replacement',acceptReplacement],
+  ['accept-offer',acceptReplacement],
+  ['accept-substitute',acceptReplacement],
+  ['accept-substitution',acceptReplacement],
+  ['accept-proposal',acceptReplacement],
+  ['confirm-replacement',acceptReplacement],
+  ['confirm-offer',acceptReplacement],
+  ['decline-replacement',declineReplacement],
+  ['reject-replacement',declineReplacement],
+  ['decline-offer',declineReplacement],
+  ['refund-affected',refundAffected],
+  ['refund-affected-part',refundAffected],
+  ['refund-recalled-part',refundAffected],
+  ['partial-refund',refundAffected],
+  ['refund-part',refundAffected],
+  ['refund-partial',refundAffected],
+  ['cancel-affected',refundAffected],
+  ['refund-order-line',refundAffected],
   ['market-rate',marketRate],
   ['issue-merchant-bill',issueMerchantBill],
   ['recall-lot',recallLot],

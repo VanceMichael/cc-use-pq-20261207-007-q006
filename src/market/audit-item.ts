@@ -1,6 +1,7 @@
 import type { Actor,State } from '../core/model.js';
 import { manager } from '../core/access.js';
 import { found,check } from '../core/validate.js';
+import { portionResolvedQuantity } from '../fulfillment/replacement.js';
 
 interface Event {
   at: number;
@@ -58,10 +59,24 @@ export function lotTimeline(state:State,who:Actor,lotId:string) {
     const quantity=order.lines.flatMap(line=>line.lots).filter(a=>a.lotId===lotId)
       .reduce((sum,item)=>sum+item.quantity,0);
     return quantity?[{orderId:order.id,quantity,status:order.status,
-      paidAt:order.paidAt,collectedAt:order.collectedAt,cancelledAt:order.cancelledAt}]:[];
+      paidAt:order.paidAt,collectedAt:order.collectedAt,cancelledAt:order.cancelledAt,
+      resolvedQuantity:Math.min(portionResolvedQuantity(state,order.id,lotId),quantity)}]:[];
   }).sort((a,b)=>a.paidAt-b.paidAt||a.orderId.localeCompare(b.orderId));
+  // 替换建议锁定/交付的替代批次同样是该批次的实际去向。
+  const replacementRows=Object.values(state.replacements)
+    .filter(offer=>(offer.substituteAllocation?.lotId??offer.substituteLotId)===lotId &&
+      (offer.status==='accepted'||offer.status==='delivered'))
+    .map(offer=>({
+      orderId:offer.orderId,offerId:offer.id,via:'replacement' as const,
+      quantity:offer.substituteAllocation?.quantity??offer.quantity,
+      status:offer.status==='delivered'?'collected':'paid',
+      paidAt:offer.createdAt,collectedAt:offer.deliveredAt,acceptedAt:offer.acceptedAt
+    }))
+    .sort((a,b)=>a.paidAt-b.paidAt||a.offerId.localeCompare(b.offerId));
   const recall=Object.values(state.recalls).find(item=>item.lotId===lotId);
-  const committed=rows.filter(row=>row.status!=='cancelled').reduce((sum,row)=>sum+row.quantity,0);
-  return {lot,rows,recall:recall??null,committed,
+  const committed=rows.filter(row=>row.status!=='cancelled')
+      .reduce((sum,row)=>sum+row.quantity-row.resolvedQuantity,0)+
+    replacementRows.reduce((sum,row)=>sum+row.quantity,0);
+  return {lot,rows,replacementRows,recall:recall??null,committed,
     balance:lot.quantity-lot.remaining-lot.withdrawn-committed};
 }

@@ -1,6 +1,7 @@
 import { cupTimeline,lotTimeline } from '../market/audit-item.js';
 import { draftMerchantBill,merchantStatement } from '../finance/merchant.js';
 import { recallDesk } from '../fulfillment/recall.js';
+import { orderTrace,replacementDesk,replacementSuggestions } from '../fulfillment/replacement.js';
 import { closingDesk } from '../market/handover.js';
 import { inventorySales,pickupDesk,receipt,settlementSales,checkSales } from '../sales/queries.js';
 import { createServer } from 'node:http';
@@ -98,6 +99,30 @@ function query(service:Service,user:Actor,url:URL):unknown {
     case 'orders/receipt':
       queryArgs(args,['customer']);
       return receipt(state,user,objectId,args.get('customer')??'');
+    case 'orders/trace':
+      queryArgs(args,['customer']);
+      return orderTrace(state,user,objectId,args.get('customer')??'');
+    case 'orders/audit':
+      queryArgs(args,['customer']);
+      return orderTrace(state,user,objectId,args.get('customer')??'');
+    case 'orders/timeline':
+      queryArgs(args,['customer']);
+      return orderTrace(state,user,objectId,args.get('customer')??'');
+    case 'orders/replacements':
+      queryArgs(args,['customer']);
+      return orderTrace(state,user,objectId,args.get('customer')??'');
+    case 'orders/replacement':
+      queryArgs(args,['customer']);
+      return orderTrace(state,user,objectId,args.get('customer')??'');
+    case 'orders/suggestions':
+      queryArgs(args,[]);
+      return replacementSuggestions(state,user,objectId);
+    case 'stations/replacements':
+      queryArgs(args,[]);
+      return replacementDesk(state,user,objectId);
+    case 'stations/replacement':
+      queryArgs(args,[]);
+      return replacementDesk(state,user,objectId);
     case 'markets/sales':
       queryArgs(args,['from','until']);
       return settlementSales(state,user,objectId,minute(args,'from'),minute(args,'until'));

@@ -41,6 +41,11 @@
 | `collect-order` | `orderId, revision, customerRef` |
 | `cancel-order` | `orderId, revision, refundRef, reason` |
 | `recall-lot`、`acknowledge-contact`、`close-recall` | 分别需要 `recallId, lotId, revision, reason`，`recallId, revision, orderId, note` 及 `recallId, revision` |
+| `propose-replacement` | `offerId, orderId`，另需 `recallId` 或 `sourceLotId/lotId` 定位受召回份额，`substituteLotId`（或 `newLotId/replacementLotId`）与 `substituteProductId`（可由批次推出），可选 `quantity`、`cents`/`quoteCents` 报价、`customerRef`、`reason`、`supersedeOfferId`；兼容别名 `offer-replacement`、`create-replacement`、`propose-substitute`、`reoffer-replacement` |
+| `accept-replacement` | `offerId, revision`（建议版本），可选 `customerRef`、`quoteCents` 回核报价、差额凭证 `paymentRef`（补缴）或 `refundRef`（退差）；兼容别名 `accept-offer`、`accept-substitute`、`accept-proposal` |
+| `decline-replacement` | `offerId, revision, reason`，顾客拒绝建议；随后可改办 `refund-affected` |
+| `refund-affected` | `orderId, revision, refundRef`，另需 `recallId` 或 `lotId/sourceLotId` 定位受影响批次，可选 `quantity`、`refundId`、`reason, customerRef`；按原成交单价退受影响部分，兼容别名 `partial-refund`、`refund-part`、`cancel-affected` |
+| `collect-replacement` | `offerId, revision, customerRef`，以已接受的替代建议为入口复用 `collect-order` 校验与交付 |
 | `sign-closing` | `closingId, stationId, from, until, counted, expectedPayments` |
 | `issue-merchant-bill` | `billId, stationId, from, until, references, expectedPayable` |
 
@@ -50,6 +55,16 @@
 
 押金按实际收退站结账，商品款按经营方结算。签发前确认流水清单和区间。计算佣金时按结算区间内商品款净额取整，退款可以形成负数。查询时间窗口使用左闭右开。
 
+### 召回批次的替换与受影响部分退款
+
+顾客下单时可在 `pay-order` 中带 `restrictions`（或 `ingredientRestrictions`、`allergens`）声明配料限制，商品用 `add-product` 的 `tags`（或 `ingredients`）登记配料标签。召回发生后，经办人先对原订单的受影响份额发 `propose-replacement`：替代品所属站点、批次、有效期和库存必须可用，且配料标签不得与订单原声明限制相交，否则以 `restriction_conflict` 拒绝。建议冻结替代单价与报价总额；提议不锁定库存，顾客明确接受（`accept-replacement`，可回传 `quoteCents` 核对）时才锁定替代批次、把原召回份额释放进撤下账，并只按已接受报价与原成交单价之差登记差额凭据：报价更高时记 `surcharge` 销售行（需 `paymentRef` 等补缴凭证），更低时记 `refund` 退款行（需 `refundRef`），差额为零不产生交易行。顾客也可以直接 `refund-affected` 退掉受影响部分，金额按原订单行成交单价乘数量重核，另立退款凭证；订单其余商品的原取货凭证、成交价和批次分配全部不变。
+
+原订单明细与原销售凭证永不被替代品现价或新记录覆盖。原销售行仍按 `saleRef` 和 `order.total` 留在原期间已签发账单中可重核；差额与部分退款使用各自的新凭证和发生时间，进入实际发生期间的 `preview-bill`/账单，可形成下期退款或补缴。`collect-order` 对已替换或已退款了结的原批次份额不再拦截，改为校验所有 `accepted` 替代批次当前仍未召回且在保质期内；取货成功后建议转为 `delivered` 并记录 `deliveredLotId`，以实际交付批次为准。若已接受的替代批次在取货前又被召回或没过保质期检查，取货以 `replacement_recalled`/`replacement_expired` 拒绝且不记交付；经办人用新的 `propose-replacement`（带 `supersedeOfferId`，或直接针对失效的已接受建议再提）重新提供可用替代，旧建议置为 `superseded` 并释放其锁定批次，同一报价链沿用原差额凭据、报价变化时只记增量。一条过时答复不会算作已取。
+
+先前已明确交到顾客手里的召回批次仍按原规则 `acknowledge-contact` 完成联络；替代批次本身被召回时也会进入该召回单的 `affected`（`source:"replacement"`），新的可交货批次不能消去已经开始的通知义务。召回闭合同时承认三种完结：已交付个案已登记联络、原待取份额已取消或已替换/退款处置、替代待取个案的旧建议已被取代。
+
+经办人可用 `GET /v1/orders/{id}/trace`（可选 `?customer=编号`）从原订单回查原承诺与冻结成交价、顾客配料限制、每份受影响份额的处置、全部建议与事件链、差额/退款凭据、每个原批次与替代批次的实际去向、相关召回个案与联络状态，以及 `nextActions`（标明现在应由 `vendor`、`customer` 还是 `manager` 处理和对应办理）。`GET /v1/orders/{id}/replacements`、`/v1/orders/{id}/timeline` 为同一回查的别名入口；`GET /v1/stations/{id}/replacements` 提供本站替换工作台与计数。
+
 ## 查询
 
 `GET /health` 检查服务连通性，业务接口需要有效身份。
@@ -58,6 +73,7 @@
 - 同一站点下的 `/transfers?pending=true`、`/wash` 和 `/recalls` 查询调拨、洗消和召回。
 - 同一站点下的 `/closing?from=0&until=120`、`/preview-bill?from=0&until=120` 和 `/bills` 查询收退对账与经营方账单。
 - `/v1/orders/{id}/receipt?customer=编号` 和 `/v1/loans/{id}/status?customer=编号` 查看成交及押金。
+- `/v1/orders/{id}/trace?customer=编号`（及 `/replacements`、`/timeline`）回查原承诺、替换链、各批实际去向与当前责任人；`/v1/orders/{id}/suggestions` 给出符合原配料限制且当前可售的替代候选批次；`/v1/stations/{id}/replacements` 是本站替换工作台。
 - `/v1/markets/{id}/overview`、`/handover`、`/overdue`、`/cash`、`/check-sales`、`/reconcile` 查看主管工作台。
 - 同一市集下的 `/sales?from=0&until=120` 和 `/flows?from=0&until=120&width=30` 可按期间统计。
 - `/v1/cups/{id}/timeline?from=0&until=120`、`/v1/lots/{id}/timeline` 及 `/v1/journal?after=0&limit=50` 提供原实物路径、交易和办理记录。

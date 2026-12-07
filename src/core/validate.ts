@@ -80,3 +80,38 @@ export function canonical(value: unknown): unknown {
 export function stable(value: unknown): string {
   return JSON.stringify(canonical(value));
 }
+
+/**
+ * 解析配料/过敏原标签：接受字符串数组，或用逗号、顿号、分号、斜杠分隔的字符串。
+ * 标签保留原文用于展示，匹配时对 ASCII 大小写不敏感。
+ */
+export function tagList(value: unknown, label: string, maximum = 30): string[] {
+  if (value === undefined || value === null) return [];
+  let raw: unknown[];
+  if (Array.isArray(value)) {
+    raw = value;
+  } else if (typeof value === 'string') {
+    raw = value.split(/[,，、;；/|]/);
+  } else {
+    throw new BusinessError('invalid_tags', label+'必须是标签清单',400);
+  }
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    check(typeof item === 'string','invalid_tags',label+'含非文字标签',400);
+    const tag = item.trim();
+    check(tag.length >= 1 && tag.length <= 24 && !/[\x00-\x1f\x7f]/.test(tag),
+      'invalid_tags',label+'标签文字无效',400);
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(tag);
+    }
+    check(tags.length <= maximum,'invalid_tags',label+'标签过多',400);
+  }
+  return tags;
+}
+
+export function tagMatches(tag: string, restriction: string): boolean {
+  return tag.trim().toLowerCase() === restriction.trim().toLowerCase();
+}
